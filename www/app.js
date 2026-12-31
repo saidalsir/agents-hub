@@ -29,6 +29,7 @@
   let current = null;
   const save = () => { localStorage.setItem('wakala_added', JSON.stringify(added)); localStorage.setItem('wakala_keys', JSON.stringify(keys)); localStorage.setItem('wakala_chats', JSON.stringify(chats)); };
   const show = (el, on) => { if (el) el.hidden = !on; };
+  const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 
   function googleLogin() {
     if (!GOOGLE_CLIENT_ID) { alert('دخول جوجل غير مهيّأ.'); return; }
@@ -36,6 +37,27 @@
       '&redirect_uri=' + encodeURIComponent(REDIRECT) + '&response_type=token&scope=' + encodeURIComponent('openid email profile') + '&prompt=select_account';
     if (NATIVE && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser) window.Capacitor.Plugins.Browser.open({ url });
     else window.location.href = url;
+  }
+
+  async function startOAuth() {
+    const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
+    localStorage.setItem('wakala_pkce', verifier);
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+    const url = 'https://openrouter.ai/auth?callback_url=' + encodeURIComponent(REDIRECT) +
+      '&code_challenge=' + b64url(digest) + '&code_challenge_method=S256';
+    if (NATIVE && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser) window.Capacitor.Plugins.Browser.open({ url });
+    else window.location.href = url;
+  }
+
+  async function finishOAuth(code) {
+    const verifier = localStorage.getItem('wakala_pkce');
+    if (!verifier) return false;
+    try {
+      const r = await fetch('https://openrouter.ai/api/v1/auth/keys', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ code, code_verifier: verifier }) });
+      const j = await r.json();
+      if (j && j.key) { keys.openrouter = j.key; save(); localStorage.removeItem('wakala_pkce'); return true; }
+    } catch (e) {}
+    return false;
   }
 
   function boot() {
@@ -59,6 +81,8 @@
         } catch (e) {}
       });
     }
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('code')) { finishOAuth(params.get('code')).then(() => { history.replaceState(null, '', location.pathname); boot(); }); }
     const h = window.location.hash || '';
     if (h.indexOf('access_token=') >= 0) {
       const p = new URLSearchParams(h.slice(1));
@@ -78,10 +102,7 @@
       return;
     }
     const q = $('q');
-    if (q) {
-      q.addEventListener('input', doSearch);
-      q.addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); });
-    }
+    if (q) { q.addEventListener('input', doSearch); q.addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); }); }
     if ($('searchBtn')) $('searchBtn').onclick = doSearch;
     if ($('backBtn')) $('backBtn').onclick = () => { show($('chatPane'), false); show($('grid'), true); };
     if ($('backBtn2')) $('backBtn2').onclick = () => { show($('taskPane'), false); show($('grid'), true); };
@@ -99,12 +120,13 @@
     g.innerHTML = '';
     const list = DIR.filter(d => added.includes(d.id));
     if (!list.length) g.innerHTML = '<p class="hint">ابحث عن وكيل واضغط «إضافة» ليظهر هنا، ثم اضغط «ربط».</p>';
+    const linked = !!keys.openrouter;
     list.forEach(a => {
       const c = document.createElement('div'); c.className = 'card';
       c.innerHTML = `<div class="avatar" style="background:${a.color}">${a.name.slice(0,1)}</div><div class="cname">${a.name}</div><div class="cvend">${a.vendor}</div><div class="cdesc">${a.desc}</div>`;
-      const b = document.createElement('button'); b.className = 'btn' + (profile ? '' : ' primary');
-      b.textContent = profile ? 'مرتبط ✓' : 'ربط';
-      b.onclick = () => { if (profile) openChat(a); else googleLogin(); };
+      const b = document.createElement('button'); b.className = 'btn' + (linked ? '' : ' primary');
+      b.textContent = linked ? 'مرتبط ✓' : 'ربط';
+      b.onclick = () => { if (linked) openChat(a); else startOAuth(); };
       c.appendChild(b); g.appendChild(c);
     });
     const addWrap = document.createElement('div'); addWrap.className = 'card';
@@ -151,7 +173,7 @@
 
   async function sendMsg() {
     const t = $('msgInput').value.trim(); if (!t) return;
-    if (!keys.openrouter) { alert('لتفعيل الإرسال أضف مفتاح OpenRouter من الإعدادات.'); return; }
+    if (!keys.openrouter) { alert('اضغط «ربط» أولاً.'); return; }
     const agent = DIR.find(d => d.id === current);
     if (!chats[current]) chats[current] = [];
     chats[current].push({ role:'user', content:t }); save(); renderMessages(); $('msgInput').value = '';
