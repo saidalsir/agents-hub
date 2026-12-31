@@ -2,5 +2,5 @@
   "appId": "com.saidalsir.wakala",
   "appName": "وكالة",
   "webDir": "www",
-  "server": { "url": "https://saidalsir.github.io/agents-hub/", "androidScheme": "https", "cleartext": false }
+  "server": { "url": "https://saidalsir.github.io/agents-hub/", "androidScheme": "https", "cleartext": false, "errorPath": "offline.html" }
 }
