@@ -115,21 +115,31 @@
     boot();
   }
 
+  function cardFor(a, linked) {
+    const c = document.createElement('div'); c.className = 'card';
+    c.innerHTML = `<div class="avatar" style="background:${a.color}">${a.name.slice(0,1)}</div><div class="cname">${a.name}</div><div class="cvend">${a.vendor}</div><div class="cdesc">${a.desc}</div>`;
+    const b = document.createElement('button'); b.className = 'btn' + (linked ? '' : ' primary');
+    b.textContent = linked ? 'مرتبط ✓' : 'ربط';
+    b.onclick = () => { if (linked) openChat(a); else startOAuth(); };
+    c.appendChild(b);
+    return c;
+  }
+
   function renderGrid() {
     const g = $('grid'); if (!g) return;
     g.innerHTML = '';
     const list = DIR.filter(d => added.includes(d.id));
-    if (!list.length) g.innerHTML = '<p class="hint">ابحث عن وكيل واضغط «إضافة» ليظهر هنا، ثم اضغط «ربط».</p>';
+    if (!list.length) { g.innerHTML = '<p class="hint">ابحث عن وكيل واضغط «إضافة» ليظهر هنا، ثم اضغط «ربط».</p>'; return; }
     const linked = !!keys.openrouter;
-    list.forEach(a => {
-      const c = document.createElement('div'); c.className = 'card';
-      c.innerHTML = `<div class="avatar" style="background:${a.color}">${a.name.slice(0,1)}</div><div class="cname">${a.name}</div><div class="cvend">${a.vendor}</div><div class="cdesc">${a.desc}</div>`;
-      const b = document.createElement('button'); b.className = 'btn' + (linked ? '' : ' primary');
-      b.textContent = linked ? 'مرتبط ✓' : 'ربط';
-      b.onclick = () => { if (linked) openChat(a); else startOAuth(); };
-      c.appendChild(b); g.appendChild(c);
+    const vendors = [...new Set(list.map(x => x.vendor))];
+    vendors.forEach(v => {
+      const h = document.createElement('h2'); h.className = 'h2'; h.textContent = v;
+      g.appendChild(h);
+      const row = document.createElement('div'); row.className = 'grid';
+      list.filter(x => x.vendor === v).forEach(a => row.appendChild(cardFor(a, linked)));
+      g.appendChild(row);
     });
-    const addWrap = document.createElement('div'); addWrap.className = 'card';
+    const addWrap = document.createElement('div'); addWrap.className = 'card'; addWrap.style.marginTop = '12px';
     addWrap.innerHTML = '<div class="cname">مهمة جماعية</div><div class="cdesc">أرسل مهمة لكل الوكلاء وهم يتعاونون عليها.</div>';
     const tbtn = document.createElement('button'); tbtn.className = 'btn primary'; tbtn.textContent = 'تشغيل';
     tbtn.onclick = () => { show($('grid'), false); show($('taskPane'), true); };
