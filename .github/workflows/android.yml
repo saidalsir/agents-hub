@@ -34,7 +34,7 @@ jobs:
             mkdir -p keystore
             keytool -genkeypair -v -keystore keystore/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
             git add keystore/debug.keystore
-            git commit -m "مفتاح توقيع ثابت للتحديثات" || true
+            git commit -m "مفتاح توقيع ثابت" || true
             git push || true
           fi
           mkdir -p ~/.android
@@ -43,6 +43,17 @@ jobs:
         run: npm install
       - name: Add Android platform
         run: npx cap add android || npx cap sync android
+      - name: Add deep link intent filter
+        run: |
+          python3 - <<'PY'
+import re
+p='android/app/src/main/AndroidManifest.xml'
+s=open(p).read()
+flt='<intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="wakala" android:host="signed-in"/></intent-filter>'
+if 'android:scheme="wakala"' not in s:
+    s=s.replace('</activity>', flt+'</activity>',1)
+    open(p,'w').write(s)
+PY
       - name: Build APK
         run: cd android && chmod +x ./gradlew && ./gradlew assembleDebug --no-daemon
       - name: Upload APK artifact

@@ -2,6 +2,7 @@
   if ('serviceWorker' in navigator) { navigator.serviceWorker.register('./sw.js').catch(() => {}); }
   const GOOGLE_CLIENT_ID = window.GOOGLE_CLIENT_ID || '';
   const REDIRECT = 'https://saidalsir.github.io/agents-hub/';
+  const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
   const DIR = [
     { id:'gpt-4o', name:'GPT-4o', vendor:'OpenAI', model:'openai/gpt-4o', color:'#10a37f', desc:'نموذج OpenAI القوي في الكتابة والتحليل.' },
     { id:'gpt-4o-mini', name:'GPT-4o mini', vendor:'OpenAI', model:'openai/gpt-4o-mini', color:'#10a37f', desc:'سريع وخفيف.' },
@@ -31,7 +32,9 @@
     if (!GOOGLE_CLIENT_ID) { alert('دخول جوجل يحتاج معرّف تطبيق OAuth من Google Cloud.'); return; }
     const url = 'https://accounts.google.com/o/oauth2/v2/auth?client_id=' + encodeURIComponent(GOOGLE_CLIENT_ID) +
       '&redirect_uri=' + encodeURIComponent(REDIRECT) + '&response_type=token&scope=' + encodeURIComponent('openid email profile') + '&prompt=select_account';
-    window.location.href = url;
+    if (NATIVE && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser) {
+      window.Capacitor.Plugins.Browser.open({ url });
+    } else { window.location.href = url; }
   }
 
   function boot() {
@@ -43,11 +46,32 @@
 
   function init() {
     $('googleBtn').onclick = googleLogin;
+    if (NATIVE && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
+      window.Capacitor.Plugins.App.addListener('appUrlOpen', (ev) => {
+        try {
+          const u = new URL(ev.url);
+          const email = u.searchParams.get('email'), name = u.searchParams.get('name');
+          if (email) { profile = { email, name: name || email }; localStorage.setItem('wakala_profile', JSON.stringify(profile)); }
+          if (window.Capacitor.Plugins.Browser) window.Capacitor.Plugins.Browser.close();
+          boot();
+        } catch (e) {}
+      });
+    }
     const h = window.location.hash || '';
     if (h.indexOf('access_token=') >= 0) {
       const p = new URLSearchParams(h.slice(1));
       fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: 'Bearer ' + p.get('access_token') } })
-        .then(r => r.json()).then(u => { if (u && u.email) { profile = { email: u.email, name: u.name || u.email }; localStorage.setItem('wakala_profile', JSON.stringify(profile)); history.replaceState(null, '', location.pathname); } boot(); })
+        .then(r => r.json()).then(u => {
+          if (u && u.email) { profile = { email: u.email, name: u.name || u.email }; localStorage.setItem('wakala_profile', JSON.stringify(profile)); history.replaceState(null, '', location.pathname); }
+          if (!NATIVE && profile) {
+            const a = document.createElement('a');
+            a.href = 'wakala://signed-in?email=' + encodeURIComponent(profile.email) + '&name=' + encodeURIComponent(profile.name);
+            a.textContent = 'العودة إلى التطبيق';
+            a.className = 'btn primary'; a.style.display = 'block'; a.style.textAlign = 'center'; a.style.marginTop = '14px';
+            $('login').appendChild(a);
+          }
+          boot();
+        })
         .catch(() => boot());
       return;
     }
