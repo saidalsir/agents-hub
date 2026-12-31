@@ -1,0 +1,6 @@
+{
+  "appId": "com.saidalsir.wakala",
+  "appName": "وكالة",
+  "webDir": "www",
+  "server": { "androidScheme": "https" }
+}
