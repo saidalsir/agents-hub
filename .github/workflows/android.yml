@@ -45,15 +45,7 @@ jobs:
         run: npx cap add android || npx cap sync android
       - name: Add deep link intent filter
         run: |
-          python3 -c "
-import io
-p='android/app/src/main/AndroidManifest.xml'
-s=open(p, encoding='utf-8').read()
-flt='<intent-filter><action android:name=\"android.intent.action.VIEW\"/><category android:name=\"android.intent.category.DEFAULT\"/><category android:name=\"android.intent.category.BROWSABLE\"/><data android:scheme=\"wakala\" android:host=\"signed-in\"/></intent-filter>'
-if 'android:scheme=\"wakala\"' not in s:
-    s=s.replace('</activity>', flt+'</activity>',1)
-    open(p,'w',encoding='utf-8').write(s)
-"
+          python3 -c 'p="android/app/src/main/AndroidManifest.xml";s=open(p).read();f="<intent-filter><action android:name=\"android.intent.action.VIEW\"/><category android:name=\"android.intent.category.DEFAULT\"/><category android:name=\"android.intent.category.BROWSABLE\"/><data android:scheme=\"wakala\" android:host=\"signed-in\"/></intent-filter>";s=s if "android:scheme=\"wakala\"" in s else s.replace("</activity>",f+"</activity>",1);open(p,"w").write(s)'
       - name: Build APK
         run: cd android && chmod +x ./gradlew && ./gradlew assembleDebug --no-daemon
       - name: Upload APK artifact
