@@ -20,13 +20,19 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - name: Sync web to docs
+        run: |
+          mkdir -p docs
+          cp www/index.html www/styles.css www/app.js www/config.js docs/
+          git config user.email "said.alsir@pally.email"
+          git config user.name "saidalsir"
+          git add docs
+          if ! git diff --cached --quiet; then git commit -m "sync docs"; git push || true; fi
       - name: Ensure fixed signing key
         run: |
           if [ ! -f keystore/debug.keystore ]; then
             mkdir -p keystore
             keytool -genkeypair -v -keystore keystore/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-            git config user.email "said.alsir@pally.email"
-            git config user.name "saidalsir"
             git add keystore/debug.keystore
             git commit -m "مفتاح توقيع ثابت للتحديثات" || true
             git push || true
