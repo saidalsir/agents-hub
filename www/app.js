@@ -28,52 +28,26 @@
   let chats = JSON.parse(localStorage.getItem('wakala_chats') || '{}');
   let current = null;
   const save = () => { localStorage.setItem('wakala_added', JSON.stringify(added)); localStorage.setItem('wakala_keys', JSON.stringify(keys)); localStorage.setItem('wakala_chats', JSON.stringify(chats)); };
-  const show = (el, on) => { el.hidden = !on; };
-
-  const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-
-  async function startOAuth() {
-    const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
-    localStorage.setItem('wakala_pkce', verifier);
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
-    const url = 'https://openrouter.ai/auth?callback_url=' + encodeURIComponent(REDIRECT) +
-      '&code_challenge=' + b64url(digest) + '&code_challenge_method=S256';
-    if (NATIVE && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser) window.Capacitor.Plugins.Browser.open({ url });
-    else window.location.href = url;
-  }
-
-  async function finishOAuth(code) {
-    const verifier = localStorage.getItem('wakala_pkce');
-    if (!verifier) return false;
-    try {
-      const r = await fetch('https://openrouter.ai/api/v1/auth/keys', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code, code_verifier: verifier })
-      });
-      const j = await r.json();
-      if (j && j.key) { keys.openrouter = j.key; save(); localStorage.removeItem('wakala_pkce'); return true; }
-    } catch (e) {}
-    return false;
-  }
+  const show = (el, on) => { if (el) el.hidden = !on; };
 
   function googleLogin() {
-    if (!GOOGLE_CLIENT_ID) { alert('دخول جوجل يحتاج معرّف تطبيق OAuth من Google Cloud.'); return; }
+    if (!GOOGLE_CLIENT_ID) { alert('دخول جوجل غير مهيّأ.'); return; }
     const url = 'https://accounts.google.com/o/oauth2/v2/auth?client_id=' + encodeURIComponent(GOOGLE_CLIENT_ID) +
       '&redirect_uri=' + encodeURIComponent(REDIRECT) + '&response_type=token&scope=' + encodeURIComponent('openid email profile') + '&prompt=select_account';
-    if (NATIVE && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser) {
-      window.Capacitor.Plugins.Browser.open({ url });
-    } else { window.location.href = url; }
+    if (NATIVE && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser) window.Capacitor.Plugins.Browser.open({ url });
+    else window.location.href = url;
   }
 
   function boot() {
     if (!profile) { show($('login'), true); return; }
     show($('login'), false); show($('main'), true);
-    $('settingsBtn').hidden = false; $('userBox').textContent = profile.email;
+    if ($('settingsBtn')) $('settingsBtn').hidden = false;
+    if ($('userBox')) $('userBox').textContent = profile.email;
     renderGrid();
   }
 
   function init() {
-    $('googleBtn').onclick = googleLogin;
+    if ($('googleBtn')) $('googleBtn').onclick = googleLogin;
     if (NATIVE && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
       window.Capacitor.Plugins.App.addListener('appUrlOpen', (ev) => {
         try {
@@ -84,10 +58,6 @@
           boot();
         } catch (e) {}
       });
-    }
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('code')) {
-      finishOAuth(params.get('code')).then(() => { history.replaceState(null, '', location.pathname); boot(); });
     }
     const h = window.location.hash || '';
     if (h.indexOf('access_token=') >= 0) {
@@ -107,29 +77,34 @@
         .catch(() => boot());
       return;
     }
-    $('searchBtn').onclick = doSearch;
-    $('q').addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); });
-    $('backBtn').onclick = () => { show($('chatPane'), false); show($('grid'), true); };
-    $('backBtn2').onclick = () => { show($('taskPane'), false); show($('grid'), true); };
-    $('backBtn3').onclick = () => { show($('settingsPane'), false); show($('grid'), true); };
-    $('settingsBtn').onclick = () => { $('apiKeyInput').value = keys.openrouter || ''; show($('grid'), false); show($('settingsPane'), true); };
-    $('saveKey').onclick = () => { const k = $('apiKeyInput').value.trim(); if (k) keys.openrouter = k; else delete keys.openrouter; save(); show($('settingsPane'), false); show($('grid'), true); renderGrid(); };
-    $('clearKey').onclick = () => { delete keys.openrouter; save(); $('apiKeyInput').value = ''; renderGrid(); };
-    $('sendBtn').onclick = sendMsg;
-    $('runBtn').onclick = runAll;
+    const q = $('q');
+    if (q) {
+      q.addEventListener('input', doSearch);
+      q.addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); });
+    }
+    if ($('searchBtn')) $('searchBtn').onclick = doSearch;
+    if ($('backBtn')) $('backBtn').onclick = () => { show($('chatPane'), false); show($('grid'), true); };
+    if ($('backBtn2')) $('backBtn2').onclick = () => { show($('taskPane'), false); show($('grid'), true); };
+    if ($('backBtn3')) $('backBtn3').onclick = () => { show($('settingsPane'), false); show($('grid'), true); };
+    if ($('settingsBtn')) $('settingsBtn').onclick = () => { $('apiKeyInput').value = keys.openrouter || ''; show($('grid'), false); show($('settingsPane'), true); };
+    if ($('saveKey')) $('saveKey').onclick = () => { const k = $('apiKeyInput').value.trim(); if (k) keys.openrouter = k; else delete keys.openrouter; save(); show($('settingsPane'), false); show($('grid'), true); renderGrid(); };
+    if ($('clearKey')) $('clearKey').onclick = () => { delete keys.openrouter; save(); if ($('apiKeyInput')) $('apiKeyInput').value = ''; renderGrid(); };
+    if ($('sendBtn')) $('sendBtn').onclick = sendMsg;
+    if ($('runBtn')) $('runBtn').onclick = runAll;
     boot();
   }
 
   function renderGrid() {
-    const g = $('grid'); g.innerHTML = '';
+    const g = $('grid'); if (!g) return;
+    g.innerHTML = '';
     const list = DIR.filter(d => added.includes(d.id));
     if (!list.length) g.innerHTML = '<p class="hint">ابحث عن وكيل واضغط «إضافة» ليظهر هنا، ثم اضغط «ربط».</p>';
     list.forEach(a => {
       const c = document.createElement('div'); c.className = 'card';
       c.innerHTML = `<div class="avatar" style="background:${a.color}">${a.name.slice(0,1)}</div><div class="cname">${a.name}</div><div class="cvend">${a.vendor}</div><div class="cdesc">${a.desc}</div>`;
-      const b = document.createElement('button'); b.className = 'btn' + (keys.openrouter ? '' : ' primary');
-      b.textContent = keys.openrouter ? 'مرتبط ✓' : 'ربط';
-      b.onclick = () => { if (keys.openrouter) openChat(a); else startOAuth(); };
+      const b = document.createElement('button'); b.className = 'btn' + (profile ? '' : ' primary');
+      b.textContent = profile ? 'مرتبط ✓' : 'ربط';
+      b.onclick = () => { if (profile) openChat(a); else googleLogin(); };
       c.appendChild(b); g.appendChild(c);
     });
     const addWrap = document.createElement('div'); addWrap.className = 'card';
@@ -140,24 +115,29 @@
   }
 
   function doSearch() {
-    const q = $('q').value.trim().toLowerCase(); const box = $('searchResults'); box.innerHTML = '';
-    if (!q) return;
-    const hits = DIR.filter(d => (d.name + ' ' + d.vendor + ' ' + d.desc).toLowerCase().includes(q));
-    if (!hits.length) { box.innerHTML = '<p class="hint">لا نتائج — جرّب اسماً آخر.</p>'; return; }
-    hits.forEach(d => {
-      const r = document.createElement('div'); r.className = 'res';
-      r.innerHTML = `<div class="avatar" style="background:${d.color}">${d.name.slice(0,1)}</div><div class="meta"><div class="cname">${d.name}</div><div class="cvend">${d.vendor} — ${d.desc}</div></div>`;
-      const b = document.createElement('button'); b.className = 'btn primary'; const has = added.includes(d.id);
-      b.textContent = has ? 'مضاف ✓' : 'إضافة'; b.disabled = has;
-      b.onclick = () => { added.push(d.id); save(); renderGrid(); doSearch(); };
-      r.appendChild(b); box.appendChild(r);
-    });
+    const box = $('searchResults'); if (!box) return;
+    const q = ($('q') ? $('q').value : '').trim().toLowerCase();
+    if (!q) { box.innerHTML = ''; return; }
+    box.innerHTML = '<p class="hint">جاري البحث…</p>';
+    setTimeout(() => {
+      const hits = DIR.filter(d => (d.name + ' ' + d.vendor + ' ' + d.desc).toLowerCase().includes(q));
+      box.innerHTML = '';
+      if (!hits.length) { box.innerHTML = '<p class="hint">لا نتائج — جرّب اسماً آخر.</p>'; return; }
+      hits.forEach(d => {
+        const r = document.createElement('div'); r.className = 'res';
+        r.innerHTML = `<div class="avatar" style="background:${d.color}">${d.name.slice(0,1)}</div><div class="meta"><div class="cname">${d.name}</div><div class="cvend">${d.vendor} — ${d.desc}</div></div>`;
+        const b = document.createElement('button'); b.className = 'btn primary'; const has = added.includes(d.id);
+        b.textContent = has ? 'مضاف ✓' : 'إضافة'; b.disabled = has;
+        b.onclick = () => { added.push(d.id); save(); renderGrid(); doSearch(); };
+        r.appendChild(b); box.appendChild(r);
+      });
+    }, 120);
   }
 
-  function openChat(agent) { current = agent.id; show($('grid'), false); show($('chatPane'), true); $('chatTitle').textContent = agent.name; renderMessages(); }
+  function openChat(agent) { current = agent.id; show($('grid'), false); show($('chatPane'), true); if ($('chatTitle')) $('chatTitle').textContent = agent.name; renderMessages(); }
 
   function renderMessages() {
-    const m = $('messages'); m.innerHTML = '';
+    const m = $('messages'); if (!m) return; m.innerHTML = '';
     (chats[current] || []).forEach(x => { const d = document.createElement('div'); d.className = 'msg ' + (x.role === 'user' ? 'me' : 'ai'); d.textContent = x.content; m.appendChild(d); });
     m.scrollTop = m.scrollHeight;
   }
@@ -171,7 +151,7 @@
 
   async function sendMsg() {
     const t = $('msgInput').value.trim(); if (!t) return;
-    if (!keys.openrouter) { alert('اربط النموذج أولاً (زر ربط).'); return; }
+    if (!keys.openrouter) { alert('لتفعيل الإرسال أضف مفتاح OpenRouter من الإعدادات.'); return; }
     const agent = DIR.find(d => d.id === current);
     if (!chats[current]) chats[current] = [];
     chats[current].push({ role:'user', content:t }); save(); renderMessages(); $('msgInput').value = '';
