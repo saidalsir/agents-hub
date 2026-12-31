@@ -23,7 +23,7 @@ jobs:
       - name: Sync web to docs
         run: |
           mkdir -p docs
-          cp www/index.html www/styles.css www/app.js www/config.js www/offline.html docs/
+          cp www/index.html www/styles.css www/app.js www/config.js www/offline.html www/sw.js docs/
           git config user.email "said.alsir@pally.email"
           git config user.name "saidalsir"
           git add docs
