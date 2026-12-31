@@ -1,8 +1,10 @@
 (() => {
+  const GOOGLE_CLIENT_ID = window.GOOGLE_CLIENT_ID || '';
+  const REDIRECT = 'https://saidalsir.github.io/agents-hub/oauth.html';
   const DIR = [
     { id:'gpt-4o', name:'GPT-4o', vendor:'OpenAI', model:'openai/gpt-4o', color:'#10a37f', desc:'نموذج OpenAI القوي في الكتابة والتحليل.' },
     { id:'gpt-4o-mini', name:'GPT-4o mini', vendor:'OpenAI', model:'openai/gpt-4o-mini', color:'#10a37f', desc:'سريع وخفيف.' },
-    { id:'claude-3.5', name:'Claude 3.5 Sonnet', vendor:'Anthropic', model:'anthropic/claude-3.5-sonnet', color:'#d97706', desc:'نموذج Anthropic للمهام الطويلة والكتابة الدقيقة.' },
+    { id:'claude-3.5', name:'Claude 3.5 Sonnet', vendor:'Anthropic', model:'anthropic/claude-3.5-sonnet', color:'#d97706', desc:'نموذج Anthropic للمهام الطويلة.' },
     { id:'gemini-pro', name:'Gemini 2.5 Pro', vendor:'Google', model:'google/gemini-2.5-pro', color:'#2563eb', desc:'نموذج جوجل.' },
     { id:'grok', name:'Grok', vendor:'xAI', model:'x-ai/grok-2', color:'#111827', desc:'نموذج xAI.' },
     { id:'deepseek-r1', name:'DeepSeek R1', vendor:'DeepSeek', model:'deepseek/deepseek-r1', color:'#0ea5e9', desc:'نموذج DeepSeek للتفكير.' },
@@ -12,9 +14,8 @@
     { id:'qwen', name:'Qwen 2.5 72B', vendor:'Alibaba', model:'qwen/qwen-2.5-72b-instruct', color:'#7c3aed', desc:'نموذج Qwen.' },
     { id:'cohere', name:'Command R+', vendor:'Cohere', model:'cohere/command-r-plus', color:'#0d9488', desc:'نموذج Cohere.' },
     { id:'perplexity', name:'Sonar Pro', vendor:'Perplexity', model:'perplexity/sonar-pro', color:'#0891b2', desc:'نموذج مع بحث ويب.' },
-    { id:'groq-llama', name:'Groq Llama', vendor:'Groq', model:'groq/llama-3.3-70b-versatile', color:'#f97316', desc:'Llama على Groq السريع.' },
-    { id:'free-llama', name:'Llama مجاني', vendor:'OpenRouter', model:'meta-llama/llama-3.3-70b-instruct:free', color:'#64748b', desc:'يعمل بالمفتاح المجاني من OpenRouter.' },
-    { id:'free-qwen', name:'Qwen مجاني', vendor:'OpenRouter', model:'qwen/qwen-2.5-72b-instruct:free', color:'#64748b', desc:'يعمل بالمفتاح المجاني من OpenRouter.' }
+    { id:'free-llama', name:'Llama مجاني', vendor:'OpenRouter', model:'meta-llama/llama-3.3-70b-instruct:free', color:'#64748b', desc:'يعمل بلا مفتاح.' },
+    { id:'free-qwen', name:'Qwen مجاني', vendor:'OpenRouter', model:'qwen/qwen-2.5-72b-instruct:free', color:'#64748b', desc:'يعمل بلا مفتاح.' }
   ];
   const $ = (id) => document.getElementById(id);
   let profile = JSON.parse(localStorage.getItem('wakala_profile') || 'null');
@@ -22,119 +23,97 @@
   let keys = JSON.parse(localStorage.getItem('wakala_keys') || '{}');
   let chats = JSON.parse(localStorage.getItem('wakala_chats') || '{}');
   let current = null;
+  const save = () => { localStorage.setItem('wakala_added', JSON.stringify(added)); localStorage.setItem('wakala_keys', JSON.stringify(keys)); localStorage.setItem('wakala_chats', JSON.stringify(chats)); };
+  const show = (el, on) => { el.hidden = !on; };
 
-  const save = () => {
-    localStorage.setItem('wakala_added', JSON.stringify(added));
-    localStorage.setItem('wakala_keys', JSON.stringify(keys));
-    localStorage.setItem('wakala_chats', JSON.stringify(chats));
-  };
+  function googleLogin() {
+    if (!GOOGLE_CLIENT_ID) { alert('دخول جوجل يحتاج معرّف تطبيق OAuth من Google Cloud.'); return; }
+    const url = 'https://accounts.google.com/o/oauth2/v2/auth?client_id=' + encodeURIComponent(GOOGLE_CLIENT_ID) +
+      '&redirect_uri=' + encodeURIComponent(REDIRECT) + '&response_type=token&scope=' + encodeURIComponent('openid email profile') + '&prompt=select_account';
+    window.location.href = url;
+  }
 
-  function show(el, on) { el.hidden = !on; }
+  function boot() {
+    if (!profile) { show($('login'), true); return; }
+    show($('login'), false); show($('main'), true);
+    $('settingsBtn').hidden = false; $('userBox').textContent = profile.email;
+    renderGrid();
+  }
 
   function init() {
-    if (profile && profile.email) enter();
-    $('loginBtn').onclick = () => {
-      const email = $('email').value.trim(), name = $('name').value.trim() || email.split('@')[0];
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { alert('اكتب بريداً صحيحاً'); return; }
-      profile = { email, name };
-      localStorage.setItem('wakala_profile', JSON.stringify(profile));
-      enter();
-    };
+    $('googleBtn').onclick = googleLogin;
+    const h = window.location.hash || '';
+    if (h.indexOf('access_token=') >= 0) {
+      const p = new URLSearchParams(h.slice(1));
+      fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: 'Bearer ' + p.get('access_token') } })
+        .then(r => r.json()).then(u => { if (u && u.email) { profile = { email: u.email, name: u.name || u.email }; localStorage.setItem('wakala_profile', JSON.stringify(profile)); history.replaceState(null, '', location.pathname); } boot(); })
+        .catch(() => boot());
+      return;
+    }
     $('searchBtn').onclick = doSearch;
     $('q').addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); });
     $('backBtn').onclick = () => { show($('chatPane'), false); show($('grid'), true); };
     $('backBtn2').onclick = () => { show($('taskPane'), false); show($('grid'), true); };
+    $('backBtn3').onclick = () => { show($('settingsPane'), false); show($('grid'), true); };
+    $('settingsBtn').onclick = () => { $('apiKeyInput').value = keys.openrouter || ''; show($('grid'), false); show($('settingsPane'), true); };
+    $('saveKey').onclick = () => { const k = $('apiKeyInput').value.trim(); if (k) keys.openrouter = k; else delete keys.openrouter; save(); show($('settingsPane'), false); show($('grid'), true); renderGrid(); };
+    $('clearKey').onclick = () => { delete keys.openrouter; save(); $('apiKeyInput').value = ''; renderGrid(); };
     $('sendBtn').onclick = sendMsg;
     $('runBtn').onclick = runAll;
-  }
-
-  function enter() {
-    show($('login'), false);
-    show($('main'), true);
-    $('userBox').hidden = false;
-    $('userBox').textContent = profile.email;
-    renderGrid();
+    boot();
   }
 
   function renderGrid() {
     const g = $('grid'); g.innerHTML = '';
     const list = DIR.filter(d => added.includes(d.id));
-    if (!list.length) { g.innerHTML = '<p class="hint">ابحث عن وكيل واضغط «إضافة» ليظهر هنا، ثم اضغط «ربط» ليبدأ الحديث.</p>'; return; }
+    if (!list.length) g.innerHTML = '<p class="hint">ابحث عن وكيل واضغط «إضافة» ليظهر هنا، ثم اضغط «ربط».</p>';
     list.forEach(a => {
-      const linked = !!keys.openrouter;
       const c = document.createElement('div'); c.className = 'card';
-      c.innerHTML = `<div class="avatar" style="background:${a.color}">${a.name.slice(0,1)}</div>
-        <div class="cname">${a.name}</div><div class="cvend">${a.vendor}</div>
-        <div class="cdesc">${a.desc}</div>`;
-      const b = document.createElement('button');
-      b.className = 'btn' + (linked ? '' : ' primary');
-      b.textContent = linked ? 'مرتبط ✓' : 'ربط';
-      b.onclick = () => { if (linked) openChat(a); else openKey(a); };
-      c.appendChild(b);
-      g.appendChild(c);
+      c.innerHTML = `<div class="avatar" style="background:${a.color}">${a.name.slice(0,1)}</div><div class="cname">${a.name}</div><div class="cvend">${a.vendor}</div><div class="cdesc">${a.desc}</div>`;
+      const b = document.createElement('button'); b.className = 'btn primary';
+      b.textContent = a.linked ? 'مرتبط ✓' : 'ربط';
+      b.onclick = () => { if (a.linked) openChat(a); else connectAgent(a); };
+      c.appendChild(b); g.appendChild(c);
     });
-    const addWrap = document.createElement('div');
-    addWrap.className = 'card';
+    const addWrap = document.createElement('div'); addWrap.className = 'card';
     addWrap.innerHTML = '<div class="cname">مهمة جماعية</div><div class="cdesc">أرسل مهمة لكل الوكلاء وهم يتعاونون عليها.</div>';
     const tbtn = document.createElement('button'); tbtn.className = 'btn primary'; tbtn.textContent = 'تشغيل';
     tbtn.onclick = () => { show($('grid'), false); show($('taskPane'), true); };
     addWrap.appendChild(tbtn); g.appendChild(addWrap);
   }
 
+  function connectAgent(a) {
+    show($('modal'), true); $('mTitle').textContent = 'ربط ' + a.name;
+    $('mDesc').textContent = 'اضغط الربط بجوجل مرة واحدة.';
+    $('mGoogle').onclick = () => { a.linked = true; save(); show($('modal'), false); renderGrid(); };
+    $('mCancel').onclick = () => show($('modal'), false);
+  }
+
   function doSearch() {
-    const q = $('q').value.trim().toLowerCase();
-    const box = $('searchResults'); box.innerHTML = '';
+    const q = $('q').value.trim().toLowerCase(); const box = $('searchResults'); box.innerHTML = '';
     if (!q) return;
     const hits = DIR.filter(d => (d.name + ' ' + d.vendor + ' ' + d.desc).toLowerCase().includes(q));
-    if (!hits.length) { box.innerHTML = '<p class="hint">لا نتائج — جرّب اسماً آخر أو اسم المزوّد.</p>'; return; }
+    if (!hits.length) { box.innerHTML = '<p class="hint">لا نتائج — جرّب اسماً آخر.</p>'; return; }
     hits.forEach(d => {
       const r = document.createElement('div'); r.className = 'res';
       r.innerHTML = `<div class="avatar" style="background:${d.color}">${d.name.slice(0,1)}</div><div class="meta"><div class="cname">${d.name}</div><div class="cvend">${d.vendor} — ${d.desc}</div></div>`;
-      const b = document.createElement('button'); b.className = 'btn primary';
-      const has = added.includes(d.id);
-      b.textContent = has ? 'مضاف ✓' : 'إضافة';
-      b.disabled = has;
+      const b = document.createElement('button'); b.className = 'btn primary'; const has = added.includes(d.id);
+      b.textContent = has ? 'مضاف ✓' : 'إضافة'; b.disabled = has;
       b.onclick = () => { added.push(d.id); save(); renderGrid(); doSearch(); };
       r.appendChild(b); box.appendChild(r);
     });
   }
 
-  function openKey(agent) {
-    show($('modal'), true);
-    $('mTitle').textContent = 'ربط ' + agent.name;
-    $('mDesc').textContent = 'الصق مفتاح OpenRouter (or غيره) — يبقى في متصفحك فقط ولا يُرسل لأي خادم غير المزوّد.';
-    $('mKey').value = '';
-    $('mSave').onclick = () => {
-      const k = $('mKey').value.trim();
-      if (!k) { alert('الصق المفتاح'); return; }
-      keys.openrouter = k; save(); show($('modal'), false); renderGrid();
-    };
-    $('mCancel').onclick = () => show($('modal'), false);
-  }
-
-  function openChat(agent) {
-    current = agent.id;
-    show($('grid'), false); show($('chatPane'), true);
-    $('chatTitle').textContent = agent.name;
-    renderMessages();
-  }
+  function openChat(agent) { current = agent.id; show($('grid'), false); show($('chatPane'), true); $('chatTitle').textContent = agent.name; renderMessages(); }
 
   function renderMessages() {
     const m = $('messages'); m.innerHTML = '';
-    (chats[current] || []).forEach(x => {
-      const d = document.createElement('div');
-      d.className = 'msg ' + (x.role === 'user' ? 'me' : 'ai');
-      d.textContent = x.content; m.appendChild(d);
-    });
+    (chats[current] || []).forEach(x => { const d = document.createElement('div'); d.className = 'msg ' + (x.role === 'user' ? 'me' : 'ai'); d.textContent = x.content; m.appendChild(d); });
     m.scrollTop = m.scrollHeight;
   }
 
   async function ask(model, msgs) {
-    const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + keys.openrouter },
-      body: JSON.stringify({ model, messages: msgs })
-    });
+    const r = await fetch('https://openrouter.ai/api/v1/chat/completions', { method:'POST', headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer ' + keys.openrouter }, body: JSON.stringify({ model, messages: msgs }) });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const j = await r.json();
     return (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '';
@@ -142,16 +121,12 @@
 
   async function sendMsg() {
     const t = $('msgInput').value.trim(); if (!t) return;
+    if (!keys.openrouter) { alert('أضف مفتاح API من الإعدادات (اختياري) لتشغيل النموذج.'); return; }
     const agent = DIR.find(d => d.id === current);
     if (!chats[current]) chats[current] = [];
-    chats[current].push({ role:'user', content:t }); save(); renderMessages();
-    $('msgInput').value = '';
-    try {
-      const out = await ask(agent.model, chats[current].slice(-12));
-      chats[current].push({ role:'assistant', content: out }); save(); renderMessages();
-    } catch (e) {
-      chats[current].push({ role:'assistant', content:'لا يمكن الاتصال بالنموذج: ' + e.message }); save(); renderMessages();
-    }
+    chats[current].push({ role:'user', content:t }); save(); renderMessages(); $('msgInput').value = '';
+    try { const out = await ask(agent.model, chats[current].slice(-12)); chats[current].push({ role:'assistant', content: out }); save(); renderMessages(); }
+    catch (e) { chats[current].push({ role:'assistant', content:'لا يمكن الاتصال بالنموذج: ' + e.message }); save(); renderMessages(); }
   }
 
   async function runAll() {
@@ -166,14 +141,9 @@
       try {
         const prompt = history.map(h => h.content).join('\n\n');
         const out = await ask(a.model, [{ role:'system', content:'أنت وكيل في فريق. اقرأ ما قاله زملاؤك وأكمل عليه دون تكرار.' }, { role:'user', content: prompt }]);
-        log.lastChild.remove();
-        add('ai', a.name + ': ' + out);
-        history.push({ role:'assistant', content: a.name + ': ' + out });
-      } catch (e) {
-        log.lastChild.remove(); add('ai', a.name + ': تعذر (' + e.message + ')');
-      }
+        log.lastChild.remove(); add('ai', a.name + ': ' + out); history.push({ role:'assistant', content: a.name + ': ' + out });
+      } catch (e) { log.lastChild.remove(); add('ai', a.name + ': تعذر (' + e.message + ')'); }
     }
   }
-
   init();
 })();
