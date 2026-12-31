@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>وكالة</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <div class="brand"><span class="dot"></span> <b>وكالة</b></div>
+    <div id="userBox" class="user" hidden></div>
+  </header>
+
+  <section id="login" class="login">
+    <h1>وكالة</h1>
+    <p class="sub">وكلاء ذكاء اصطناعي في مكان واحد: لكل وكيل دردشة، ومهمة واحدة يتعاونون عليها.</p>
+    <label>البريد (Gmail)</label>
+    <input id="email" type="email" placeholder="name@gmail.com" autocomplete="email">
+    <label>الاسم</label>
+    <input id="name" type="text" placeholder="اسمك">
+    <button class="btn primary" id="loginBtn">الدخول بجوجل</button>
+    <p class="hint">تسجيل واحد فقط، ثم كل وكيل يضاف بضغطة «ربط».</p>
+  </section>
+
+  <main id="main" hidden>
+    <div class="searchbar">
+      <input id="q" placeholder="ابحث عن وكيل: GPT، Claude، Gemini، DeepSeek...">
+      <button class="btn" id="searchBtn">بحث</button>
+    </div>
+    <div id="searchResults" class="results"></div>
+    <h2 class="h2">وكلائي</h2>
+    <div id="grid" class="grid"></div>
+    <div id="chatPane" class="chatpane" hidden>
+      <div class="chathead"><button id="backBtn" class="btn">رجوع</button><b id="chatTitle"></b></div>
+      <div id="messages" class="messages"></div>
+      <div class="composer"><input id="msgInput" placeholder="اكتب رسالتك..."><button id="sendBtn" class="btn primary">إرسال</button></div>
+    </div>
+    <div id="taskPane" class="chatpane" hidden>
+      <div class="chathead"><button id="backBtn2" class="btn">رجوع</button><b>مهمة جماعية</b></div>
+      <div id="taskLog" class="messages"></div>
+      <div class="composer"><input id="taskInput" placeholder="المهمة للجميع..."><button id="runBtn" class="btn primary">تشغيل</button></div>
+    </div>
+  </main>
+</div>
+
+<div id="modal" class="modal" hidden>
+  <div class="sheet">
+    <h3 id="mTitle"></h3>
+    <p id="mDesc" class="hint"></p>
+    <input id="mKey" type="password" placeholder="الصق مفتاح API هنا" autocomplete="off">
+    <div class="row"><button id="mSave" class="btn primary">ربط</button><button id="mCancel" class="btn">إلغاء</button></div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
