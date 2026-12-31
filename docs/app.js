@@ -2,6 +2,7 @@
   if ('serviceWorker' in navigator) { navigator.serviceWorker.register('./sw.js').catch(() => {}); }
   const GOOGLE_CLIENT_ID = window.GOOGLE_CLIENT_ID || '';
   const REDIRECT = 'https://saidalsir.github.io/agents-hub/';
+  const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
   const DIR = [
     { id:'gpt-4o', name:'GPT-4o', vendor:'OpenAI', model:'openai/gpt-4o', color:'#10a37f', desc:'نموذج OpenAI القوي في الكتابة والتحليل.' },
     { id:'gpt-4o-mini', name:'GPT-4o mini', vendor:'OpenAI', model:'openai/gpt-4o-mini', color:'#10a37f', desc:'سريع وخفيف.' },
@@ -18,20 +19,50 @@
     { id:'free-llama', name:'Llama مجاني', vendor:'OpenRouter', model:'meta-llama/llama-3.3-70b-instruct:free', color:'#64748b', desc:'يعمل بلا مفتاح.' },
     { id:'free-qwen', name:'Qwen مجاني', vendor:'OpenRouter', model:'qwen/qwen-2.5-72b-instruct:free', color:'#64748b', desc:'يعمل بلا مفتاح.' }
   ];
+  const DEFAULT_IDS = ['gpt-4o','claude-3.5','gemini-pro','grok','deepseek-v3','llama'];
   const $ = (id) => document.getElementById(id);
   let profile = JSON.parse(localStorage.getItem('wakala_profile') || 'null');
-  let added = JSON.parse(localStorage.getItem('wakala_added') || '[]');
+  let added = JSON.parse(localStorage.getItem('wakala_added') || 'null');
+  if (!added) { added = DEFAULT_IDS.slice(); localStorage.setItem('wakala_added', JSON.stringify(added)); }
   let keys = JSON.parse(localStorage.getItem('wakala_keys') || '{}');
   let chats = JSON.parse(localStorage.getItem('wakala_chats') || '{}');
   let current = null;
   const save = () => { localStorage.setItem('wakala_added', JSON.stringify(added)); localStorage.setItem('wakala_keys', JSON.stringify(keys)); localStorage.setItem('wakala_chats', JSON.stringify(chats)); };
   const show = (el, on) => { el.hidden = !on; };
 
+  const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+
+  async function startOAuth() {
+    const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
+    localStorage.setItem('wakala_pkce', verifier);
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+    const url = 'https://openrouter.ai/auth?callback_url=' + encodeURIComponent(REDIRECT) +
+      '&code_challenge=' + b64url(digest) + '&code_challenge_method=S256';
+    if (NATIVE && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser) window.Capacitor.Plugins.Browser.open({ url });
+    else window.location.href = url;
+  }
+
+  async function finishOAuth(code) {
+    const verifier = localStorage.getItem('wakala_pkce');
+    if (!verifier) return false;
+    try {
+      const r = await fetch('https://openrouter.ai/api/v1/auth/keys', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, code_verifier: verifier })
+      });
+      const j = await r.json();
+      if (j && j.key) { keys.openrouter = j.key; save(); localStorage.removeItem('wakala_pkce'); return true; }
+    } catch (e) {}
+    return false;
+  }
+
   function googleLogin() {
     if (!GOOGLE_CLIENT_ID) { alert('دخول جوجل يحتاج معرّف تطبيق OAuth من Google Cloud.'); return; }
     const url = 'https://accounts.google.com/o/oauth2/v2/auth?client_id=' + encodeURIComponent(GOOGLE_CLIENT_ID) +
       '&redirect_uri=' + encodeURIComponent(REDIRECT) + '&response_type=token&scope=' + encodeURIComponent('openid email profile') + '&prompt=select_account';
-    window.location.href = url;
+    if (NATIVE && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser) {
+      window.Capacitor.Plugins.Browser.open({ url });
+    } else { window.location.href = url; }
   }
 
   function boot() {
@@ -43,11 +74,36 @@
 
   function init() {
     $('googleBtn').onclick = googleLogin;
+    if (NATIVE && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
+      window.Capacitor.Plugins.App.addListener('appUrlOpen', (ev) => {
+        try {
+          const u = new URL(ev.url);
+          const email = u.searchParams.get('email'), name = u.searchParams.get('name');
+          if (email) { profile = { email, name: name || email }; localStorage.setItem('wakala_profile', JSON.stringify(profile)); }
+          if (window.Capacitor.Plugins.Browser) window.Capacitor.Plugins.Browser.close();
+          boot();
+        } catch (e) {}
+      });
+    }
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('code')) {
+      finishOAuth(params.get('code')).then(() => { history.replaceState(null, '', location.pathname); boot(); });
+    }
     const h = window.location.hash || '';
     if (h.indexOf('access_token=') >= 0) {
       const p = new URLSearchParams(h.slice(1));
       fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: 'Bearer ' + p.get('access_token') } })
-        .then(r => r.json()).then(u => { if (u && u.email) { profile = { email: u.email, name: u.name || u.email }; localStorage.setItem('wakala_profile', JSON.stringify(profile)); history.replaceState(null, '', location.pathname); } boot(); })
+        .then(r => r.json()).then(u => {
+          if (u && u.email) { profile = { email: u.email, name: u.name || u.email }; localStorage.setItem('wakala_profile', JSON.stringify(profile)); history.replaceState(null, '', location.pathname); }
+          if (!NATIVE && profile) {
+            const a = document.createElement('a');
+            a.href = 'wakala://signed-in?email=' + encodeURIComponent(profile.email) + '&name=' + encodeURIComponent(profile.name);
+            a.textContent = 'التطبيق يرجع تلقائياً — اضغط هنا إن لم يرجع';
+            a.className = 'btn'; a.style.display = 'block'; a.style.textAlign = 'center'; a.style.marginTop = '14px';
+            $('login').appendChild(a);
+          }
+          boot();
+        })
         .catch(() => boot());
       return;
     }
@@ -71,9 +127,9 @@
     list.forEach(a => {
       const c = document.createElement('div'); c.className = 'card';
       c.innerHTML = `<div class="avatar" style="background:${a.color}">${a.name.slice(0,1)}</div><div class="cname">${a.name}</div><div class="cvend">${a.vendor}</div><div class="cdesc">${a.desc}</div>`;
-      const b = document.createElement('button'); b.className = 'btn primary';
-      b.textContent = a.linked ? 'مرتبط ✓' : 'ربط';
-      b.onclick = () => { if (a.linked) openChat(a); else connectAgent(a); };
+      const b = document.createElement('button'); b.className = 'btn' + (keys.openrouter ? '' : ' primary');
+      b.textContent = keys.openrouter ? 'مرتبط ✓' : 'ربط';
+      b.onclick = () => { if (keys.openrouter) openChat(a); else startOAuth(); };
       c.appendChild(b); g.appendChild(c);
     });
     const addWrap = document.createElement('div'); addWrap.className = 'card';
@@ -81,13 +137,6 @@
     const tbtn = document.createElement('button'); tbtn.className = 'btn primary'; tbtn.textContent = 'تشغيل';
     tbtn.onclick = () => { show($('grid'), false); show($('taskPane'), true); };
     addWrap.appendChild(tbtn); g.appendChild(addWrap);
-  }
-
-  function connectAgent(a) {
-    show($('modal'), true); $('mTitle').textContent = 'ربط ' + a.name;
-    $('mDesc').textContent = 'اضغط الربط بجوجل مرة واحدة.';
-    $('mGoogle').onclick = () => { a.linked = true; save(); show($('modal'), false); renderGrid(); };
-    $('mCancel').onclick = () => show($('modal'), false);
   }
 
   function doSearch() {
@@ -122,7 +171,7 @@
 
   async function sendMsg() {
     const t = $('msgInput').value.trim(); if (!t) return;
-    if (!keys.openrouter) { alert('أضف مفتاح API من الإعدادات (اختياري) لتشغيل النموذج.'); return; }
+    if (!keys.openrouter) { alert('اربط النموذج أولاً (زر ربط).'); return; }
     const agent = DIR.find(d => d.id === current);
     if (!chats[current]) chats[current] = [];
     chats[current].push({ role:'user', content:t }); save(); renderMessages(); $('msgInput').value = '';
