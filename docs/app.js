@@ -1,4 +1,5 @@
 (() => {
+  if ('serviceWorker' in navigator) { navigator.serviceWorker.register('./sw.js').catch(() => {}); }
   const GOOGLE_CLIENT_ID = window.GOOGLE_CLIENT_ID || '';
   const REDIRECT = 'https://saidalsir.github.io/agents-hub/oauth.html';
   const DIR = [
